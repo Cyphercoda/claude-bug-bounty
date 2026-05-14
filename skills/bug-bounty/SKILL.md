@@ -54,6 +54,29 @@ Full pipeline: Recon -> Learn -> Hunt -> Validate -> Report. One skill for every
 
 ---
 
+## CROSS-SKILL ROUTING (Jump Table)
+
+> This is the master skill. When you need depth, jump to the specialist.
+
+| When you need... | Go to |
+|---|---|
+| Recon pipeline (BBOT, source maps, .well-known/JWKS/SAML harvest, GraphQL/OpenAPI/gRPC, AI surface, mobile→web bridge, continuous monitoring) | `skills/web2-recon/SKILL.md` |
+| Vuln class deep-dive: 27 classes + 2025+ variants (JWK injection, CVE-2025-29927 Next.js bypass, Smashing-the-State-Machine smuggling, web cache deception 2024, ASI01-10) | `skills/web2-vuln-classes/SKILL.md` |
+| Payloads, bypass tables, gf patterns, always-rejected list | `skills/security-arsenal/SKILL.md` |
+| Validate a finding (7-Question Gate canonical, 4 Gates, never-submit, conditional chain) | `skills/triage-validation/SKILL.md` |
+| Write a submission (H1/Bugcrowd/Intigriti/Immunefi templates, title formula, human tone) | `skills/report-writing/SKILL.md` |
+| 5-phase non-linear workflow, hunting mindset, tool routing by phase | `skills/bb-methodology/SKILL.md` |
+| Smart contract / DeFi audit | `skills/web3-audit/SKILL.md` |
+| Meme coin / token rug pull detection | `skills/meme-coin-audit/SKILL.md` |
+| Auth-session plumbing for hunt.py + tools | `docs/auth-sessions.md` (+ `docs/auth.example.json`) |
+| Find a slash command | `commands/` (`/recon`, `/hunt`, `/validate`, `/report`, `/scope`, `/triage`, `/chain`, `/web3-audit`, `/token-scan`, `/autopilot`, `/surface`, `/pickup`, `/remember`, `/intel`, `/memory-gc`, `/arsenal`, `/bypass-403`, `/cloud-recon`, `/param-discover`, `/scan-cves`, `/scope-aggregate`, `/secrets-hunt`, `/takeover`) |
+
+**Rule:** the master skill states what to do. The specialist skills state how to do it. If you find yourself writing detailed vuln-class content here, move it to `web2-vuln-classes`.
+
+---
+
+---
+
 ## AUTH-AWARE HUNTING (when bugs live behind a login)
 
 Anonymous recon misses the bugs that pay most. IDOR, BOLA, mass-assignment,
@@ -1538,6 +1561,782 @@ When payout is being downgraded, use these counters:
 | "Already known" | "Show me the report number -- I searched and found none" |
 | "By design" | "Show me the documentation that states this is intended" |
 | "Low CVSS score" | "CVSS doesn't account for business impact -- attacker can steal [X]" |
+
+---
+
+# OPERATIONAL PLAYBOOK
+
+> The mechanics of *running* a hunting practice. Time, energy, attention. Independent of any vuln class.
+
+## TIME BUDGETS
+
+### Daily (3-hour day — part-time hunter)
+```
+00:00–00:30   Asset/recon delta check across portfolio (3-5 programs)
+00:30–02:00   Deep work block: one program, one bug class
+02:00–02:15   Break (mandatory, real)
+02:15–02:45   Triage validation pass on prior day's candidates
+02:45–03:00   Hunt journal entry + next-day plan
+```
+
+### Daily (6-hour day — full-time hunter)
+```
+Morning block (3h)   — deep code review / new program first-week sweep
+Lunch + break (1h)   — non-screen
+Afternoon block (3h) — fuzz triage, report writing, retest queue
+```
+
+### Weekly Cadence
+| Day | Focus |
+|---|---|
+| Mon | Recon-week: new programs, asset diff alerts, scope changes |
+| Tue–Thu | Deep-work days: one program, one class |
+| Fri | Report-writing day; submit batch; retest queue |
+| Sat | Learning day: read disclosures, prep playbooks, side CVE |
+| Sun | Rest / non-screen (essential for sustainability) |
+
+### Monthly Cadence
+- Week 1: Hunt new program drops (first-week-of-program playbook)
+- Week 2: Deep-dive on highest-EV portfolio target
+- Week 3: Catch-up on retests + escalations + chain building
+- Week 4: Post-mortem — dup analysis, validity ratio, $/hour, kill-log review
+
+## SESSION CAPS (Stop Before You Burn Out)
+
+| Signal | Stop |
+|---|---|
+| Same target 1 hr, no signal | Rotate (see One-Hour Rule) |
+| 3 consecutive 401/403/404 paths | You're in a recon spiral — rotate |
+| Feeling "this has to be a bug" | You're rationalizing — kill and move |
+| Caffeinated past 6pm to keep going | Stop. Sleep. Tomorrow. |
+| Reading same response for 3rd time | Walk away, fresh eyes in 30 min |
+| Hours into a chain that requires "if X then Y..." | Build the simplest leg first or drop |
+
+## ENERGY WINDOWS — MATCH TASK TO STATE
+
+| Task | Best when | Why |
+|---|---|---|
+| Source code review | Morning, fresh, coffee | Needs sustained attention |
+| Manual proxy exploration | Mid-morning to early afternoon | Pattern recognition peak |
+| Fuzz result triage | Afternoon, slightly tired | Pattern matching, mechanical |
+| Report writing | Late afternoon | Synthesizing what you know |
+| Recon automation maintenance | Tired-mode, evening | Mechanical, low-cognitive |
+| Learning / disclosure reading | Wind-down, evening | Absorption mode |
+| Strategy / planning | Sunday morning or before-hunt | Outside the heat of hunting |
+
+## `.private/` AND SECRET DISCIPLINE
+
+- **Auth tokens, cookies, .env, target API keys** → `.private/<target>/` (gitignored)
+- **Never commit** PoC files with real victim data; redact emails/IDs in screenshots
+- **Per-target subfolders**: `.private/T/recon/`, `.private/T/findings/`, `.private/T/reports/`
+- **Auth file format**: see `docs/auth.example.json`
+- **Session rotation**: re-issue cookies weekly; never reuse across programs
+- **PII handling**: if PoC requires real PII, blur in screenshots and use min-viable record count (1 row, not 1000)
+
+## HUNT JOURNAL (Per-Target, Daily)
+
+```markdown
+---
+target: example.com
+date: 2026-MM-DD
+session_time: 2h 30m
+score_in: 7/10
+score_out: 6/10  # adjust based on findings
+---
+
+## Hunches tested
+- [ ] IDOR on /api/v2/invoices  — confirmed (will report)
+- [x] Mass assignment on PUT /user — tested, properly filtered
+- [ ] Race on coupon redeem — TODO tomorrow
+
+## Findings
+1. IDOR — drafted, awaits validation gate
+2. (none other)
+
+## Kill log (theoretical bugs I almost wrote)
+- Open redirect alone — killed, no OAuth chain available
+
+## Next session plan
+- Race condition probe on /coupon/redeem (Turbo Intruder single-packet)
+- Check Next.js _next/data for hidden routes
+```
+
+---
+
+# PORTFOLIO & ECONOMICS
+
+## PROGRAM EV (Expected Value) SCORE
+
+> Don't hunt a program. Hunt an EV score.
+
+```
+EV = (Mean Payout × Payout Velocity × Skill Fit) / (Dup Rate × Saturation)
+
+Where:
+  Mean Payout       = $ — observed average bounty across last 50 reports
+  Payout Velocity   = 1/(mean days to payment) — fast pay = compounding
+  Skill Fit         = 0.5–2.0 — your strength match (your top class on this stack)
+  Dup Rate          = 0.1–1.0 — fraction of submissions marked dup
+  Saturation        = 1.0–3.0 — competition intensity (1 = private, 3 = top-50 public)
+```
+
+### Worked Example
+| Program | Mean | Velocity | Fit | Dup | Sat | EV |
+|---|---:|---:|---:|---:|---:|---:|
+| Private fintech A | $4000 | 1/30 | 1.5 | 0.3 | 1.0 | 667 |
+| Public SaaS B | $1500 | 1/60 | 1.0 | 0.6 | 2.5 | 17 |
+| Crypto exchange C | $8000 | 1/45 | 2.0 | 0.4 | 1.5 | 593 |
+
+**Decision rule**: hunt the top-3 by EV; rotate out anything that drops 50% from your initial score.
+
+## GO/NO-GO PROGRAM WORKSHEET
+
+Run this BEFORE adding a program to your portfolio.
+
+```
+[ ] Max bounty ≥ $2K (or $10K for crypto/Immunefi)
+[ ] Mean recent payout publicly visible or trustworthy estimate
+[ ] Safe harbor present and unambiguous
+[ ] Scope is concrete (specific assets, not "any company asset")
+[ ] Out-of-scope list is reasonable (not "everything fun")
+[ ] Recent (last 30 days) hacktivity shows triager response < 7 days
+[ ] At least one vuln class on the stack matches your strength
+[ ] Program isn't saturated (check disclosed-report dup ratio if visible)
+[ ] No "responsible disclosure but no bounty" language
+[ ] No restrictions you can't comply with (no auto scanners, etc.)
+
+→ 9-10 yes: ADD to portfolio
+→ 7-8 yes: backup option only
+→ ≤ 6 yes: SKIP
+```
+
+## ROTATE-N PROTOCOL (Multi-Target Portfolio)
+
+- **Maintain 3-5 active programs** — more = thin attention, fewer = single-program risk
+- **Each program gets a "tier"**: T1 deep-dive (1-2 programs), T2 recon-watch (2-3 programs), T3 dormant-monitor (unlimited via automation)
+- **Daily**: 20-30 min recon-check across T2+T3 (asset diff, JS bundle diff, schema diff, GitHub commit watch)
+- **Weekly**: 1-2 deep-work days on T1
+- **Monthly**: promote/demote based on EV drift
+
+### Tier Definition
+
+| Tier | Daily time | Weekly time | When to promote / demote |
+|---|---|---|---|
+| T1 (deep) | 1-2 hrs hunting | 8-15 hrs | EV > 200 and findings within 14 days |
+| T2 (recon-watch) | 10-20 min | 1-3 hrs | Asset surface changing OR awaiting triage on T1 finding |
+| T3 (dormant) | 0 — automation only | 0 | Was T1/T2; demote when 30 days no signal |
+
+### Stale-Target Rule
+> 30 days of active hunting without a confirmed finding → demote to T3 OR drop entirely. Holding stale programs in T1/T2 is portfolio drag.
+
+## FIRST-WEEK-OF-PROGRAM PLAYBOOK
+
+> New program drops have a 7-day window of low competition. Optimize.
+
+```
+Day 1 (3-4 hours):
+  - Read scope + safe harbor + out-of-scope FULLY (15 min)
+  - Run full recon (BBOT + permutation + .well-known + GraphQL/OpenAPI/gRPC)
+  - Capture baseline: subdomains, live hosts, JS bundles, schemas
+  - Run gf patterns; capture initial candidate URLs
+
+Day 2 (3-4 hours):
+  - Stack fingerprint + tech-specific top-3 vuln classes
+  - First-pass manual exploration (sign up, use the product as a real user)
+  - Source-map extraction if available
+  - Note 5-10 high-EV hypotheses
+
+Day 3-5 (3-4 hrs/day):
+  - Hunt the top-3 hypotheses
+  - Validate findings; submit 1-2 high-confidence reports
+  - 7-Question Gate ruthlessly
+
+Day 6-7:
+  - Sweep: GraphQL alias/batching, race conditions, JWT confusion
+  - Submit any chains; retest queue management
+  - Decide: stay in T1 or rotate?
+```
+
+## KPIs (Track Monthly)
+
+```
+# Calculated from your hunt journal + platform stats
+$/hour              = total bounty / total hunting hours      → target $200+
+Validity ratio      = (valid + duplicate) / total submitted    → keep > 0.6
+Dup rate            = duplicate / submitted                    → keep < 0.3
+Mean time-to-payout = mean(payment_date - submit_date)         → track per program
+P50 / P95 payout    = median and tail payouts                  → understand your distribution
+Kill ratio          = killed-before-submit / total candidates  → > 5x submits (good discipline)
+```
+
+### Red Flags
+- $/hour < $50 over 90 days → re-evaluate portfolio or technique
+- Dup rate climbing → hunting saturated programs or saturated classes
+- Validity ratio < 0.5 → tighten the 7-Question Gate
+- 3 months without a Critical → broaden vuln class range or rotate programs
+
+## SUBMISSION STRATEGY
+
+### Timing (Day-of-Week Heuristics)
+| Submit time | Effect |
+|---|---|
+| Mon 9-11am program TZ | Top of triager queue; fastest first response |
+| Tue/Wed morning | Solid; triager has cleared Monday flood |
+| Fri afternoon | Slow — sits over weekend |
+| Sat/Sun | Avoid — most programs don't triage weekends |
+
+### Batching Same-Class Chains
+- If you have 3 IDORs on the same endpoint family, submit as 1 report with N variants
+- If you have an A→B→C chain, submit as ONE chained report (3x payout, no dups)
+- Don't batch unrelated bugs in one report (triager will only pay highest)
+
+### Triager Relationship
+- Use the triager's name when known
+- Reply within 24h to triager messages (keeps you priority)
+- Don't argue severity early; ask "what additional impact would be needed to escalate?"
+- Track triager handle per program — note who's tough vs reasonable
+
+### Escalation Ladder (When Severity Dispute)
+```
+1. Polite question: "Can you walk me through the severity reasoning?"
+2. New PoC video showing additional impact
+3. Cite similar published reports with same impact + payout
+4. Request program owner escalation (H1 → Hackbot Mediation; Bugcrowd → ASE)
+5. Request platform mediation (last resort; relationship cost)
+```
+
+### Retest Discipline
+- Retest within 48h of fix notification
+- Run BOTH old PoC AND a creative new PoC against the same root cause
+- If still vulnerable: post a clear retest report, attach evidence, request re-pay or full pay
+- If fixed: post a clean "Confirmed fixed" — builds triager trust for next finding
+
+---
+
+# SPECIAL-TARGET PLAYBOOKS
+
+> Vertical-specific cheatsheets. Each is brief — go to specialist skills for vuln-class detail.
+
+## BANKING / FINTECH
+
+### Bugs that pay here
+- **Transaction integrity**: amount tampering, currency conversion abuse, fee bypass, negative-amount, decimal-precision (8 decimals vs 2)
+- **ACH / FedNow / RTP timing**: race conditions on settlement, double-spend during clearing window, instant-payment chargeback
+- **KYC bypass**: identity verification flows skipped via mobile API, document re-use across accounts, phone-number recycling
+- **Account aggregation**: Plaid/MX integration token theft, OAuth scope creep
+- **Cards**: BIN-based discount abuse, statement download IDOR, card.cvv2 leak in JSON, virtual card creation rate
+- **Wire/payments**: callback URL manipulation, beneficiary IDOR
+- **Statements / 1099**: PDF IDOR, tax doc leak
+
+### Special considerations
+- **PII redaction discipline**: redact account numbers, last-4, full SSN in PoC
+- **No real money movement** unless explicitly authorized — use sandbox accounts
+- **Cross-ref**: `web2-vuln-classes` §6 Race, §5 Business Logic, §1 IDOR, §13 ATO
+
+## HEALTHCARE / HIPAA
+
+### Bugs that pay here
+- PHI exposure (PHI = Protected Health Information): patient record IDOR, lab result leak, prescription PDF traversal
+- Telehealth video session token theft (Twilio Video / Agora tokens)
+- B2B API for clinics/pharmacies (often weakest)
+- Patient portal cross-tenant data leak
+- HL7 / FHIR endpoint misconfig
+
+### Special considerations
+- **HIPAA**: minimum-viable-PII PoC; report PHI exposure even without auth bypass
+- **Telehealth tokens**: short-lived but check for replay window
+- **Cross-ref**: `web2-vuln-classes` §1 IDOR, §16 Cloud/Infra (FHIR servers)
+
+## CRYPTO EXCHANGES / EXCHANGES
+
+### Bugs that pay here
+- **Withdrawal logic**: amount truncation, fee underflow, asset confusion (wBTC vs BTC), double-credit on confirmation
+- **Order book**: race on cancel-replace, hidden order IDOR
+- **OAuth + 2FA**: weakest auth flow (mobile API often skips 2FA)
+- **Signing keys**: HSM bypass, KMS misconfig, transaction-signer SSRF
+- **KYC**: doc reuse, country/region bypass for restricted features
+- **Withdrawal address book**: whitelist bypass, address-book IDOR
+
+### Cross-reference
+- Smart contract side → `skills/web3-audit/SKILL.md`
+- Token-level → `skills/meme-coin-audit/SKILL.md`
+- Web2 surface → `web2-vuln-classes` §5 Business Logic, §6 Race, §1 IDOR, §13 ATO
+
+## AI STARTUPS / LLM-FIRST APPS
+
+### Bugs that pay here
+- **Vector DB IDOR** (ChromaDB/Pinecone/Weaviate exposed) — cross-ref §11+ LLM in vuln-classes
+- **MCP server misconfigs** — manifest injection, tool poisoning
+- **RAG poisoning** — shared knowledge base, persistent memory poisoning
+- **Code interpreter sandbox escape** — `/proc/self/environ`, LD_PRELOAD, container escape
+- **Function-call argument injection** — agent tool args containing newlines
+- **Indirect prompt injection** — via uploaded doc, URL fetch, tool result
+- **System prompt extraction** — via tool-output mirror, code interpreter
+- **LLM proxy abuse** — unauthenticated `/v1/chat/completions` endpoints
+- **Knowledge base IDOR** — natural-language IDOR ("show me ticket from user 456")
+
+### Special considerations
+- AI features are 2024-2026's "richest soft surface" — most companies expose orchestration directly
+- **Cross-ref**: `web2-vuln-classes` §11 LLM/AI + §11+ 2025+, `web2-recon` "AI Asset Surface"
+
+## MOBILE-FIRST / IoT
+
+### Bugs that pay here
+- **Companion app endpoints**: APK/IPA reveal auth endpoints web team forgot
+- **Deep-link flows**: assetlinks.json / AASA expose routes; web-side often lacks auth
+- **OTA updates**: signed-update bypass, downgrade attacks
+- **BLE pairing**: PIN brute force, replay
+- **Local socket bridge**: companion app exposes HTTP on localhost for device control
+- **Firmware**: hardcoded credentials, default API keys, debug services
+
+### Cross-ref
+- `web2-recon` "Mobile→Web Surface Bridge" section (APK/IPA mining)
+- `web2-vuln-classes` §1 IDOR V11 (deep-link IDOR)
+
+## GOVERNMENT / .MIL / VDP
+
+### Bugs that pay here (or don't)
+- Most gov programs are VDP (Vulnerability Disclosure Program) — **NO bounty**, just SWAG and credit
+- Hunt only if you value CVEs/credit OR contributing
+- DOD VDP is large; HackerOne hosts it
+
+### Strict rules
+- **NO unauthorized data access** — even one record can be CFAA territory
+- **NO active exploitation** beyond minimum-viable PoC
+- **NO scope creep** — gov scope is interpreted strictly
+- Read safe harbor 3 times before any test
+
+## CLOUD SaaS / KUBERNETES-NATIVE
+
+### Bugs that pay here
+- **IRSA / AWS IAM Role for Service Account**: trust-policy misconfigs, AWS account confusion via OIDC
+- **K8s OIDC trust policies**: GitHub Actions OIDC → AWS IAM role assumption bypass
+- **Cloud Run / Lambda function URLs** with weak auth
+- **Workers / Edge functions**: cache-key collisions, auth bypass via subdomain
+- **Service mesh** (Istio/Linkerd): bypass via hostNetwork pod, sidecar disabling
+- **K8s API SSRF** via in-cluster service (cross-ref `web2-vuln-classes` §4+)
+
+### Cross-ref
+- `web2-vuln-classes` §16+ Cloud / Infra 2025+, §4+ SSRF 2025+, `web2-recon` AI asset surface (vector DBs often live in K8s)
+
+---
+
+# AI-ASSISTED HUNTING (LLM AS FORCE MULTIPLIER)
+
+> Claude/GPT/Gemini multiply a hunter's reach. Use them for review, synthesis, pattern mining. Never trust them for severity claims or PoC fabrication.
+
+## SHADOW-AUDITOR PATTERN
+
+> Paste a request + response → ask the model "what vuln classes fit?"
+
+```
+Prompt template:
+"Here is an HTTP request/response from a target. Identify the top 3 vuln
+classes most likely to be present and the specific tests I should run.
+Do NOT speculate beyond what the data shows.
+
+[paste raw request + response]"
+```
+
+What the model is good at:
+- Pattern-matching common bug shapes
+- Surfacing variants you forgot (e.g., "have you tried HTTP method override?")
+- Reading minified JS for sinks
+- Reviewing your own draft report for clarity issues
+
+What to NEVER trust it for:
+- Severity scoring (CVSS hallucination is rampant)
+- "This is exploitable" without your verification
+- Fabricated payloads ("here is a working SSRF") — always verify
+
+## CVE / DISCLOSURE PATTERN MINER
+
+```
+"Search recent disclosures from {hackerone.com/hacktivity, intigriti, bugcrowd}
+in the past 90 days for vuln class {race-conditions, JWT, prototype-pollution}.
+Summarize: target type, pattern, payout. I want pattern recognition, not links."
+```
+
+## RECON-OUTPUT TRIAGER
+
+```
+"I have 5,000 URLs from recon. Here is the list. Rank the top 30 by likelihood
+of being a high-EV target, weighted by: API endpoints, ID parameters, auth/SSO
+paths, file upload, admin paths. Output ranked list with reasoning."
+```
+
+## REPORT DRY-RUN ("Read this like a triager")
+
+```
+"You are an experienced bug bounty triager at HackerOne. Read the report below.
+Tell me:
+1. Will you accept this? (yes/no/needs-more-info)
+2. What severity will you assign? (with reasoning)
+3. What questions will you ask back?
+4. What would make you reject this?
+
+[paste your draft report]"
+```
+
+## FALSE-POSITIVE KILLER ("Argue against this finding")
+
+```
+"I think I found a bug. Argue AGAINST it. List every reason why this might
+be intentional, why the impact might be lower than I think, why a triager
+would reject it. Be brutal.
+
+[describe the finding]"
+```
+
+> If after the model's counter-argument you still believe it's a bug, your conviction is solid. If you wobble, kill it.
+
+## RECON OUTPUT NORMALIZER
+
+```
+"Here are raw outputs from BBOT, subfinder, and crt.sh. Dedupe, normalize, and
+output a single sorted list of subdomains. Also flag any that look like
+non-target (third-party SaaS, CDN-fronted, marketing-only)."
+```
+
+## WHAT THE LLM SHOULD NEVER DO
+
+- Decide if something is in scope (you read the safe harbor, not Claude)
+- Generate a CVE-style PoC for code you can't read end-to-end
+- Tell you the severity (always run 7-Question Gate yourself)
+- "Confirm" exploitation without you actually running the request
+- Choose your portfolio for you (the model lacks your skill-fit context)
+
+---
+
+# LEARNING LOOPS
+
+> Hunting is a 5-year discipline. Compound learning beats grinding.
+
+## WEEKLY POST-MORTEM TEMPLATE
+
+```markdown
+# Week of YYYY-MM-DD
+Hours hunted: __
+Programs touched: __
+
+## Findings (submitted)
+- target/title — status — severity — payout (if known)
+
+## Findings (killed before submit)
+- target/title — kill reason — would I kill faster next time? Y/N
+
+## Lessons
+- Pattern I noticed: ...
+- Technique I want to add: ...
+- Time I wasted on: ...
+
+## Next week's plan
+- Top-3 hypotheses on top-2 portfolio targets
+- Skill to deepen: ...
+- Skill to broaden: ...
+```
+
+## KILL-LOG DISCIPLINE
+
+> Track every theoretical bug you almost submitted. Pattern of rationalization = weakness.
+
+```markdown
+date | target | bug | kill reason | what tempted me
+-----|--------|-----|-------------|------------------
+2026-05-13 | acme | open redirect alone | no OAuth chain | "felt like an easy win"
+2026-05-14 | beta | DNS-only SSRF | no exfil path | "wanted to ship something today"
+```
+
+Read this monthly. Patterns appear: "I kill more on Mondays than Fridays" → maybe submit on Mondays only.
+
+## MONTHLY DUP-ANALYSIS RITUAL
+
+For each duplicate received:
+1. **Was it a true dup, or different impact?** Argue the latter if you have evidence
+2. **Could I have submitted earlier?** Track time-from-discovery-to-submit
+3. **Was it findable by automation?** If yes, your automation should have caught it first
+4. **Same vuln class repeatedly?** Sign you're in a saturated zone — rotate
+
+## MENTOR / PEER-REVIEW PROTOCOL
+
+- Find a peer at similar skill level (Discord, X, h1 community)
+- Trade weekly: each reviews other's drafts before submission
+- Catch each other's "wobble" findings before triager does
+- Co-hunt new programs (split surface, share findings → faster ramp on new stack)
+
+## HUNT JOURNAL SCHEMA
+
+```yaml
+---
+target: example.com
+date: 2026-05-14
+phase: hunt          # recon | hunt | validate | report
+session_time: 2.5h
+score_pre: 7         # how much I expected to find
+score_post: 4        # how much I actually found
+energy: medium
+mood: focused
+---
+
+# Today
+- Ran [...]
+- Confirmed [...]
+- Killed [...]
+
+# Tomorrow
+- ...
+
+# Pattern noticed (cross-target?)
+- ...
+```
+
+---
+
+# SUSTAINABILITY & MENTAL HEALTH
+
+> 6-month hunters quit. 5-year hunters know the rhythm.
+
+## BURNOUT SIGNALS CHECKLIST
+
+```
+[ ] Skipping the 7-Question Gate because "I just want to submit"
+[ ] Caffeinating past 6pm to keep hunting
+[ ] Doom-scrolling disclosure feeds at midnight
+[ ] Hating triager responses (sign of fragile ego, not bad triager)
+[ ] Hunting on weekends after a 50-hr week
+[ ] Sleep < 6 hrs for 5+ consecutive days
+[ ] No exercise for 2+ weeks
+[ ] Self-worth tied to today's findings
+```
+
+> 3+ checked = stop hunting for 48 hours. Non-negotiable.
+
+## DUP-RAGE PROTOCOL
+
+When you submit a finding and it's marked Duplicate:
+1. **Don't respond for 4 hours.** Cool off.
+2. **Re-read the dup report.** Was it actually identical, or different impact?
+3. If different impact → reply with focused argument and evidence
+4. If true dup → move on. Add to dup-log. Note what tipped you off late.
+5. **No public venting.** Ever. The community has long memory.
+
+## 30-DAYS-NO-BOUNTY SURVIVAL PLAN
+
+> Statistically common. Doesn't mean you're bad. Plan for it.
+
+- **Switch programs** — your top-EV may have stalled
+- **Switch vuln class** — your strength may be saturated
+- **Switch role** — go all-in on a new class via disclosed-report study for a week
+- **Reduce hours** — 2hr quality > 8hr grinding when frustrated
+- **Earn elsewhere** — side consulting, training, write-ups, courses — keeps cash flowing
+- **Public CVE side quest** — get a CVE on OSS for portfolio + dopamine
+
+## HUNTING-ALONGSIDE-DAY-JOB CADENCE
+
+```
+Weeknight 1.5 hr blocks
+  Tue/Wed/Thu  evening:  90 min focused hunting (one program, one class)
+  Mon          evening:  recon delta + journal entry (30 min)
+  Fri          night:    OFF
+Weekend
+  Sat 3-4 hr:           deep work
+  Sun:                   non-screen
+```
+
+This is sustainable. Pushing 30+ hrs/week alongside a day job leads to burnout in 6-12 months.
+
+## MOTIVATION MAINTENANCE
+
+| When you feel... | Try |
+|---|---|
+| Stale | Pick a vuln class outside your strength; spend a week studying disclosures |
+| Frustrated | Open a private program; tier-up dopamine via faster triager response |
+| Bored | Trade portfolios with a peer for a week |
+| Behind | Stop comparing — your timeline is yours |
+| Like quitting | Take 2 weeks fully off. Hunting will be there |
+
+---
+
+# LEGAL & SAFE-HARBOR AWARENESS
+
+> Not legal advice. Anchors for awareness. When in doubt, retain counsel.
+
+## CFAA BOUNDARIES (US)
+
+- The Computer Fraud and Abuse Act criminalizes "unauthorized access"
+- DOJ 2022 guidance: "good-faith security research" not prosecuted
+- **Stay in scope.** Out-of-scope access = potential CFAA exposure regardless of intent
+- **Minimum-viable PoC.** Access 1 record to prove IDOR, not 10,000
+- **No persistence.** Don't drop webshells/cron/etc., even as PoC
+- **No data exfil.** Show you CAN; don't actually exfil bulk data
+- **Safe harbor language** in program rules is your shield — re-read before any test
+
+## DMCA §1201 (Anti-Circumvention)
+
+- Bypassing access controls on copyrighted works is a separate federal offense
+- Most relevant to: DRM systems, gaming anti-cheat, mobile device unlocks
+- Triennial exemptions exist for security research; check current LOC ruling
+- **If your PoC requires bypassing a license-enforcement mechanism, stop and verify exemption applies**
+
+## GDPR / EU NIS2 (EU)
+
+- PoC PII handling: even attacker-side data handling can trigger GDPR if data subjects are EU residents
+- **Redact / blur** all PII in screenshots, even your own test accounts
+- **Don't store** target PII on personal infra
+- **Right to erasure**: if you receive an erasure request from a user whose data appeared in your PoC, comply
+- **NIS2** (2024+): expanded scope for cybersecurity due-care across critical sectors — most relevant to companies, not hunters, but be aware program rules may reference it
+
+## SAFE-HARBOR CLAUSE READING CHECKLIST
+
+For each program, locate and verify:
+```
+[ ] Authorization scope (what assets/methods are authorized)
+[ ] Activity scope (what actions: read, modify, delete)
+[ ] User-data scope (PII handling rules)
+[ ] Disclosure scope (when/whether public disclosure is allowed)
+[ ] Legal venue (which jurisdiction's law applies)
+[ ] DMCA carve-out (if anti-circumvention involved)
+[ ] Bug bounty platform safe harbor (Disclose.io, h1, Bugcrowd platform-level)
+[ ] Adversarial action clause (what triggers safe-harbor revocation)
+```
+
+## WHEN AN ENGAGEMENT TURNS ADVERSARIAL
+
+Escalation tree:
+```
+1. Program threatens legal action → stop all activity on their assets immediately
+2. Document everything (timestamps, scope reading, communications)
+3. Notify the platform (H1/Bugcrowd) — they often mediate
+4. Consult counsel (EFF has bug-bounty-aware lawyers; ZwillGen, Lewis Roca, etc.)
+5. Do not respond directly until you have counsel
+6. Public disclosure ONLY after counsel + platform mediation exhausted
+```
+
+## DISCLOSURE TIMELINES
+
+- Default norm: **90 days** from initial report
+- Adjust based on: severity (critical = faster), complexity of fix, regulatory deadlines (CISA KEV often forces 14 days)
+- Many programs require permission to disclose; respect their request unless behavior is deceptive
+- Coordinated disclosure with vendor + platform is the safest path
+
+---
+
+# MODERN TARGET CLASSES (2024-2026)
+
+> High-level pointers; deep-dives are in specialist skills.
+
+## OAuth 2.1 + FAPI 2.0
+
+- OAuth 2.1 consolidates RFCs; FAPI 2.0 is the high-security profile for finance
+- **New gotchas**: required PKCE everywhere, response_type=code only, refresh-token rotation mandatory
+- **Bug spots**: implementations that grandfathered OAuth 2.0 endpoints (still accept implicit flow), PKCE downgrade
+- Cross-ref: `web2-vuln-classes` §8+ OAuth 2025+ Variants
+
+## MCP / Agentic AI Supply Chain
+
+- Model Context Protocol (Anthropic 2024) — agents call tools via standardized JSON-RPC
+- **New attack surfaces**: tool description injection, manifest poisoning, indirect injection via tool output
+- Most MCP servers in the wild are dev-mode (no auth, exposed over HTTP)
+- Cross-ref: `web2-vuln-classes` §11+ LLM/AI 2025+, `web2-recon` "AI Asset Surface"
+
+## Kubernetes-Native / Cloud-Native Hunting
+
+- Service accounts, RBAC misconfigs, OIDC trust-policy errors (IRSA confusion)
+- Apps deployed via Helm/Argo with default secrets
+- Pod-to-pod lateral via service mesh bypass
+- Cross-ref: `web2-vuln-classes` §16+ Cloud/Infra 2025+
+
+## Edge Compute (Workers / Lambda@Edge / Vercel Edge)
+
+- Cache-key collisions between users
+- Auth checked at origin but bypassed at edge
+- Edge function leaks original IP / internal headers
+- Geo-routing bypass via X-Forwarded-Country / Vercel-IP-Country spoofing
+
+## Passkeys / WebAuthn Rollouts
+
+- Most apps have a "lost passkey" fallback — that fallback is the bug
+- Browser-stored passkey vs platform passkey confusion
+- Cross-ref: `web2-vuln-classes` §8+ WebAuthn Downgrade
+
+## AI-First Vertical Apps (Cursor, Replit Agents, Devin clones, etc.)
+
+- Code-interpreter sandbox is often the weakest link
+- Agent-to-agent communication often unauthenticated
+- Memory poisoning across sessions = silent persistent bug
+- Cross-ref: `web2-vuln-classes` §11+ LLM/AI 2025+
+
+---
+
+# TOOL STACK META-CURATION (APPENDIX)
+
+> The meta-toolbox of an effective hunter. Pick what fits your style.
+
+## Burp Suite Pro — Essential Extensions
+
+| Extension | Use |
+|---|---|
+| Param Miner | Unkeyed inputs, fat GET, header brute |
+| HTTP Request Smuggler | CL.TE/TE.CL/H2.x variants |
+| Autorize | Auth-bypass automation across two sessions |
+| JWT Editor | None alg, alg confusion, JWK injection |
+| Hackvertor | Encoding/decoding payload pipelines |
+| SAMLRaider | XSW automation, signature stripping |
+| DOM Invader | postMessage/DOM sink discovery |
+| Logger++ | Filterable history (essential for chains) |
+| Turbo Intruder | Single-packet race attacks |
+| Backslash Powered Scanner | Modern injection probes |
+| Active Scan++ | Extended active scans |
+| Reshaper / Custom Logger | Pretty-print JSON/GraphQL |
+
+## Caido — Burp Alternative
+
+- Rust-based, lighter, fast
+- Native HTTP/2, scriptable via JS/TS
+- Pair with `caido-mcp-client` (in this repo's `mcp/`)
+- Workspaces / projects per program
+
+## Recipe Monorepo Pattern
+
+Maintain a personal git repo: `~/hunt-recipes/`
+```
+hunt-recipes/
+├── recon/        # BBOT configs, custom alterx patterns
+├── payloads/     # personal payload variants beyond security-arsenal
+├── tooling/      # one-off scripts you've written for chains
+├── stack/        # per-stack notes (Spring Boot quirks, Next.js, etc.)
+├── private/      # gitignored — per-target playbooks
+└── README.md
+```
+
+Versioned, searchable, transportable across machines.
+
+## Hunt Journal Tooling
+
+- **Obsidian** with Dataview plugin — query journal entries
+- **Logseq** for daily-note workflow
+- **Notion** if team-of-one OK with cloud
+- **Plain Markdown** in git for fully offline workflow
+- Schema enforced by the hunt-memory JSONL files in `memory/` (see CLAUDE.md)
+
+## Continuous Monitoring Stack
+
+| Tool | Use |
+|---|---|
+| reNgine / Sn1per (server-hosted) | Scheduled recon, dashboards |
+| Trickest workflows | Cloud-orchestrated recon pipelines |
+| Custom cron + BBOT (see `web2-recon` Continuous Monitoring) | Self-hosted minimalism |
+| Subfinder / chaos + diff + Discord webhook | Simplest viable alerts |
+
+## Knowledge Tools
+
+| Tool | Use |
+|---|---|
+| HackerOne Hacktivity feed (filter by target type) | Pattern mining |
+| PortSwigger research feed | New techniques |
+| Project Discovery's Cloudlist | Cloud asset enumeration |
+| GitHub Trending Security tag | New tools |
+| Twitter/X #bugbountytips | Real-time technique sharing |
 
 ---
 
